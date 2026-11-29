@@ -34,6 +34,22 @@ class ArrayStore:
                 return record, comparisons, (time.perf_counter() - start) * 1000
         return None, comparisons, (time.perf_counter() - start) * 1000
 
+    def linear_search_patient(self, patient_id):
+        """找出某位病患的所有預約，O(n)。
+
+        同一位病患可能有很多筆，陣列又沒有依病患編號排序，
+        所以不能找到第一筆就停，一定要從頭掃到尾 → 比較次數永遠是 n。
+        回傳 (該病患的預約 list，找不到為 None, 比較次數, 耗時 ms)。
+        """
+        start = time.perf_counter()
+        comparisons = 0
+        found = []
+        for record in self.data:
+            comparisons += 1
+            if record.patient_id == patient_id:
+                found.append(record)
+        return (found or None), comparisons, (time.perf_counter() - start) * 1000
+
     def delete(self, appointment_id):
         """先線性找到位置，再手動把後面的元素往前搬一格，O(n)。
 

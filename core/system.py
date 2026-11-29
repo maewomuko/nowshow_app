@@ -6,6 +6,7 @@ Streamlit 只呼叫這個類別，不直接碰各個結構（畫面與邏輯分�
   all_records  list           全部歷史資料（建校正表；不會被修改）
   calibration  dict           風險分數 → 歷史實際未到率
   patients     PatientBST     全部資料的病患索引（key = patient_id）
+  history      ArrayStore     全部資料的陣列版（對照組：依病患編號線性搜尋）
   id_gen       IdGenerator    產生新的掛號編號
   ---- 以下是「當日」結構，load_day() 時重建 ----
   roster       DoublyLinkedList  當日名單（O(1) 刪除）
@@ -70,6 +71,7 @@ class AppointmentSystem:
         shuffled = records[:]
         random.Random(seed).shuffle(shuffled)                # 打亂再插入，避免 BST 退化
         self.patients = PatientBST.from_records(shuffled)
+        self.history = ArrayStore(records)                   # 對照組，和 patients 存同一批 Record
         self.id_gen = IdGenerator(records)
         self.seed = seed
         self.log_dir = Path(log_dir) if log_dir else None
@@ -233,6 +235,20 @@ class AppointmentSystem:
         """病患索引查詢：回傳 (該病患預約 list 或 None, 比較次數, 耗時 ms)。"""
         return self.patients.search(patient_id)
 
+    def compare_patient_search(self, patient_id):
+        """同一個病患編號，用病患 BST 和全部資料的陣列線性搜尋各查一次，給畫面比較。"""
+        records, bst_cmp, bst_ms = self.patients.search(patient_id)
+        _, lin_cmp, lin_ms = self.history.linear_search_patient(patient_id)
+        return {
+            "records": records or None,       # 病患節點還在但預約全被取消 → 視為查無
+            "bst": {"comparisons": bst_cmp, "ms": bst_ms},
+            "linear": {"comparisons": lin_cmp, "ms": lin_ms},
+            "path": self.patients.search_path(patient_id),
+            "height": self.patients.height(),
+            "size": len(self.patients),
+            "record_count": self.patients.record_count,
+        }
+
     # ------------------------------------------------------------------
     # 修改（每個操作都同步 roster / bst / heap / array / patients，並寫 log）
     # ------------------------------------------------------------------
@@ -259,6 +275,7 @@ class AppointmentSystem:
         self.heap.remove(appointment_id)                            # O(log n)
         self.array.delete(appointment_id)                           # O(n)，對照組
         self.patients.remove_record(record)
+        self.history.delete(appointment_id)                         # O(n)，對照組
         self._cancelled.add(appointment_id)
         self._added.pop(appointment_id, None)
         self._log("cancel", record)
@@ -291,6 +308,7 @@ class AppointmentSystem:
         self.heap.push(record)                  # O(log n)
         self.array.append(record)               # O(1)
         self.patients.insert(record)            # O(log n)
+        self.history.append(record)             # O(1)，對照組
         self._added[record.appointment_id] = record
         self.id_gen.reserve(record.appointment_id)
 
@@ -328,6 +346,7 @@ class AppointmentSystem:
             history = self.patients.search(r.patient_id)[0] or []
             assert any(h is r for h in history), f"病患索引缺少 {r.appointment_id}"
         assert self.heap.is_valid(), "Heap 性質被破壞"
+        assert len(self.history) == self.patients.record_count,             f"全部資料筆數不一致 history={len(self.history)} patients={self.patients.record_count}"
         keys = [r.appointment_id for r in self.bst.inorder()]
         assert keys == sorted(keys), "BST 中序走訪不是遞增"
         return True

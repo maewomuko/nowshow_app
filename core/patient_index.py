@@ -86,6 +86,17 @@ class PatientBST:
             node = node.left if patient_id < node.key else node.right
         return None, comparisons, (time.perf_counter() - start) * 1000
 
+    def search_path(self, patient_id):
+        """回傳搜尋經過的病患編號 list（畫面上畫路徑用）。"""
+        path = []
+        node = self.root
+        while node:
+            path.append(node.key)
+            if patient_id == node.key:
+                break
+            node = node.left if patient_id < node.key else node.right
+        return path
+
     def past_noshow(self, patient_id, before_day):
         """這位病患在 before_day「之前」未到診幾次。查不到 = 新病患 = 0。
 
